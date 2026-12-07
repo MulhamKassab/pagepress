@@ -27,6 +27,6 @@
     "playwright": "1.62.1"
   },
   "overrides": {
-    "dompurify": "^3.4.17"
+    "dompurify": "^3.5.0"
   }
 }

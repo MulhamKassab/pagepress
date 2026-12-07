@@ -55,7 +55,7 @@ On 18 Nov 2026 both branches pointed at the same commit, `74e12d7` ("Link WebToP
 
 - Extension: plain JavaScript ES modules, **no bundler, no framework, no TypeScript**. MV3 service worker (`type: module`), an offscreen document, and an injected content script. `minimum_chrome_version: 116` (`chrome.runtime.getContexts`).
 - PDF engine: **jsPDF 4.2.1** (`dependencies`), copied by the build into `extension/vendor/jspdf.umd.min.js`, together with its license. Only `addImage`/`text` are used. jsPDF's optional `html()` dependencies (DOMPurify, html2canvas, canvg) are referenced by name inside the UMD file but are **not shipped** and never called.
-- Build tool: **fflate 0.8.3** (devDependency) for ZIP packaging. `overrides` pins DOMPurify ≥3.4.17 so `npm audit` is clean.
+- Build tool: **fflate 0.8.3** (devDependency) for ZIP packaging. `overrides` pins DOMPurify ≥3.5.0 so `npm audit` is clean (raised 7 Dec 2026 for GHSA-hrxw-jjj6-2g2j).
 - Runtime: **Node.js 24.x** (`engines`; tested with 24.19.0, npm 11.17.0).
 - Website: hand-written static HTML/CSS plus a small `app.js`; strict CSP (no inline scripts or styles allowed). No build step other than copying the ZIP and writing `release.json`.
 - Lint: **ESLint 9** flat config (`eslint.config.mjs`).

@@ -9,21 +9,23 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 // Mirrors the parts of vercel.json that the site relies on: headers, cleanUrls and redirects.
 export async function createSiteServer() {
   const config = JSON.parse(await readFile(resolve('vercel.json'), 'utf8'));
-  const headerRules = (config.headers || []).map(rule => ({ pattern: new RegExp(`^${rule.source}$`), headers: rule.headers }));
+  const headerRules = (config.headers || []).map(rule => ({ pattern: new RegExp(`^${rule.source}$`), query: (rule.has || []).filter(condition => condition.type === 'query').map(condition => condition.key), headers: rule.headers }));
   const redirects = (config.redirects || []).map(rule => ({ source: rule.source, destination: rule.destination, status: rule.statusCode || (rule.permanent ? 308 : 307) }));
   const cleanUrls = config.cleanUrls === true;
 
   return createServer(async (req, res) => {
-    let pathname = '/';
+    let pathname = '/', query = new URLSearchParams();
     const send = async (status, file) => {
       const body = await readFile(file);
       const headers = { 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' };
-      for (const rule of headerRules) if (rule.pattern.test(pathname)) for (const { key, value } of rule.headers) headers[key] = value;
+      for (const rule of headerRules) if (rule.pattern.test(pathname) && rule.query.every(key => query.has(key))) for (const { key, value } of rule.headers) headers[key] = value;
       res.writeHead(status, headers);
       res.end(body);
     };
     try {
-      pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      const address = new URL(req.url, 'http://localhost');
+      query = address.searchParams;
+      pathname = decodeURIComponent(address.pathname);
       const redirect = redirects.find(rule => rule.source === pathname);
       if (redirect) { res.writeHead(redirect.status, { Location: redirect.destination }); res.end(); return; }
       if (cleanUrls && pathname.length > 1 && /\.html$/.test(pathname)) {

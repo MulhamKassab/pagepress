@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { staleStamps } from './stamp.mjs';
 
 async function walk(dir) {
   const result = [];
@@ -22,6 +23,11 @@ for (const dir of ['api', 'extension', 'website', 'scripts', 'tests']) {
   }
 }
 console.log(`Checked ${count} JavaScript files and all JSON manifests.`);
+
+// ---- Website file links carry the hash of the file they point to ----
+const stale = await staleStamps();
+if (stale.length) throw new Error(`Out-of-date file links in ${stale.map(([path]) => path).join(', ')}. Run "npm run stamp".`);
+console.log('Website file links are up to date.');
 
 // ---- i18n consistency: code, HTML and manifest vs extension/_locales ----
 const problems = [];

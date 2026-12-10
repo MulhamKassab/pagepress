@@ -120,7 +120,7 @@ const server = createServer(async (request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html' });
   response.end(fixture ? fixture.html : html);
 });
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
+await new Promise((r) => server.listen(Number(process.env.PAGEPRESS_SMOKE_PORT || 0), '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 // ---- PDF pixel checks: pull the page JPEGs out of the PDF and sample colours. ----

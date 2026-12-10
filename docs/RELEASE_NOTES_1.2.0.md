@@ -1,6 +1,6 @@
-# webTopdf 1.2.0 (draft)
+# webTopdf 1.2.0
 
-Draft release notes. Confirm the final list with the checks before publishing.
+Live on the Chrome Web Store since 20 November 2026.
 
 webTopdf 1.2.0 is a reliability and polish update. Everything still happens on your device.
 

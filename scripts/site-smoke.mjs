@@ -9,7 +9,7 @@ const root = resolve('.'), artifact = join(root, '.artifacts/qa');
 const executablePath = process.env.PAGEPRESS_CHROMIUM_PATH || undefined;
 await mkdir(artifact, { recursive: true });
 const server = await createSiteServer();
-await new Promise(r => server.listen(0, '127.0.0.1', r));
+await new Promise(r => server.listen(Number(process.env.PAGEPRESS_SMOKE_PORT || 0), '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 const storeUrl = 'https://chromewebstore.google.com/detail/webtopdf/mjaclamnjdmipobljileifmgkppiaeeb';
 const pages = ['', 'install', 'privacy', 'does-not-exist'];
@@ -18,9 +18,12 @@ const logStep = name => { if (process.env.SMOKE_VERBOSE) console.error('ok:', na
 const origPush = report.tests.push.bind(report.tests); report.tests.push = entry => { logStep(entry.test); return origPush(entry); };
 const fail = message => { throw new Error(message); };
 let browser;
+// The visit counter only exists on Vercel; locally an empty script stands in for it.
+const standInForVercel = context => context.route('**/_vercel/insights/script.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
 try {
   browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  await standInForVercel(context);
   const page = await context.newPage();
   const watch = target => {
     target.on('pageerror', error => report.browserErrors.push(`pageerror: ${error.message}`));
@@ -128,6 +131,7 @@ try {
 
   // Mobile visitors get the desktop-only note
   const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36' });
+  await standInForVercel(mobileContext);
   const mobilePage = await mobileContext.newPage();
   watch(mobilePage);
   for (const path of ['', 'install']) {
@@ -139,6 +143,7 @@ try {
 
   // Without JavaScript the store link must still work
   const noJsContext = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
+  await standInForVercel(noJsContext);
   const noJsPage = await noJsContext.newPage();
   await noJsPage.goto(url);
   if (!(await noJsPage.getByTestId('chrome-store-link').isVisible()) || await noJsPage.getByTestId('chrome-store-link').getAttribute('href') !== storeUrl) fail('Store installation must work without JavaScript.');

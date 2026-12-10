@@ -1,12 +1,12 @@
 # AGENTS.md — webTopdf (repo: pagepress)
 
 Guide for coding agents and new contributors. Read this before you change anything.
-Last reviewed: 19 Nov 2026 (release 1.2.0 fixes all audit items). The launch audit is kept privately, outside this public repo.
+Last reviewed: 10 Dec 2026 (1.2.0 is live in the store). The launch audit is kept privately, outside this public repo.
 
 ## 1. What this is and who it is for
 
 **webTopdf** is a Chrome extension (Manifest V3) that saves the current webpage as a PDF, by Mulham Kassab. It is live on the Chrome Web Store:
-https://chromewebstore.google.com/detail/webtopdf/mjaclamnjdmipobljileifmgkppiaeeb (store: version 1.1.0, "Updated October 13, 2026"; the code is at 1.2.0, which Mulham uploads by hand).
+https://chromewebstore.google.com/detail/webtopdf/mjaclamnjdmipobljileifmgkppiaeeb (store: version 1.2.0, updated 20 Nov 2026; Mulham uploads each version by hand).
 
 The UI is in **English and Arabic** (`extension/_locales/en|ar`, right-to-left popup when the browser language is Arabic).
 
@@ -45,11 +45,8 @@ The spelling is **webTopdf** (lower-case w, capital T, lower-case pdf). One comm
 | `codex/pagepress` | **GitHub default branch and Vercel's production branch.** Every production deployment of the website so far came from this branch. |
 | `main` | Kept identical to `codex/pagepress` (the README says "Updates are published to `main`; … `codex/pagepress` … is kept at the same release commit"). Mulham's local copy uses `main`. A push to `main` alone does **not** update the production website. |
 
-On 18 Nov 2026 both branches pointed at the same commit, `74e12d7` ("Link WebToPdf installation to the Chrome Web Store"), and so did the live website (checked file by file, ignoring CRLF).
-
-- **Store build:** the extension folder last changed in `9afe4f1` (tag `v1.1.0`, GitHub pre-release "webTopdf 1.1.0"). The release asset `webtopdf-extension-v1.1.0.zip` (166,925 bytes) is almost certainly what the store shows as 1.1.0 (updated 13 Oct 2026); it was not compared byte for byte. Commits after `9afe4f1` changed only docs, store text and the website, so the extension code at `74e12d7` equals the published 1.1.0.
+- **Store build:** the store shows 1.2.0 (updated 20 Nov 2026). The manual ZIP on the website is rebuilt from `codex/pagepress` on every deploy, so a push that changes `extension/` also changes that public ZIP. Bump the version in the same release, so one version number never names two different packages.
 - **Rule for agents:** branch from `codex/pagepress`. When a change is released, fast-forward **both** `codex/pagepress` and `main` to the same commit and tag it `vX.Y.Z`. Never let them diverge.
-- Audit work lives on `launch/audit` (docs only); the 1.2.0 fixes were built on `launch/fixes` and merged into both branches.
 
 ## 3. Stack and versions
 
@@ -89,7 +86,7 @@ scripts/              build.mjs (vendor + ZIP + release.json), check.mjs (syntax
                       extension-smoke.mjs / site-smoke.mjs (Playwright, local only), store-assets.mjs (store PNGs),
                       package-store.mjs (submission kit ZIP), generate-icons.py (Pillow).
 tests/                node:test unit/integration tests with mocked chrome.* APIs (geometry, background, content, PDF, popup).
-.github/workflows/    ci.yml: npm ci, verify, lint (GitHub Actions is currently blocked by billing; run the same steps locally).
+.github/workflows/    ci.yml: npm ci and verify, on every push and pull request. Run the same steps locally before pushing.
 store/                Store listing text, privacy-form answers, permission justifications and the upload PNGs.
 docs/                 Store-prep notes and per-release notes.
 .artifacts/           Build and test output (git-ignored): versioned ZIPs, smoke reports, screenshots.
@@ -101,7 +98,7 @@ docs/                 Store-prep notes and per-release notes.
 npm ci                  # installs jspdf, fflate, playwright, eslint (core-js postinstall may trigger an allow-scripts warning)
 npm run check           # syntax check of every .js/.mjs/.json plus the i18n key check
 npm run lint            # ESLint
-npm test                # node --test tests/*.test.mjs; 67 tests
+npm test                # node --test tests/*.test.mjs; 69 tests
 npm run build           # vendors jsPDF into extension/vendor, writes website/downloads/ (zip + release.json, ignored) and .artifacts/webtopdf-extension-vX.Y.Z.zip
 npm run verify          # check + lint + test + build
 npm run dev             # serves website/ at http://127.0.0.1:4387 (PORT overrides)
@@ -128,6 +125,7 @@ There are no secrets and no `.env` file. The extension and website need **no** e
 | --- | --- | --- |
 | `PORT` | `scripts/serve.mjs` | Port for the local website preview (default 4387). |
 | `PAGEPRESS_CHROMIUM_PATH` | `extension-smoke.mjs`, `site-smoke.mjs`, `store-assets.mjs` | Browser executable for Playwright tests. |
+| `PAGEPRESS_SMOKE_PORT` | `extension-smoke.mjs`, `site-smoke.mjs` | Port for the test fixture server (default: any free port). |
 | `PAGEPRESS_HEADED` | `extension-smoke.mjs` | `1` = run the smoke test with a visible (off-screen) window. |
 
 Vercel has no project environment variables that the app needs.
@@ -176,8 +174,8 @@ Safety nets: a 90 s watchdog in the content script restores the page if the back
 - **Website**: Vercel project `pagepress` (Mulham's Vercel team), Git-connected to `MulhamKassab/pagepress`, **production branch `codex/pagepress`**. `vercel.json`: `buildCommand: npm run build`, `outputDirectory: website`, `cleanUrls`, the old-ZIP redirect, security headers (strict CSP, `X-Frame-Options: DENY`, `nosniff`, referrer and permissions policies) and a 5-minute cache on `/downloads/*`. Node 24.x.
   - Domains: `webtopdf.mulhamkassab.dev` (production); `pdf.mulhamkassab.dev` (308 → webtopdf); `pagepress-olive.vercel.app`. Preview URLs are behind Vercel SSO protection.
   - DNS for `mulhamkassab.dev` is managed outside this repo (the portfolio project).
-- **Extension**: uploaded by hand in the Chrome Web Store developer dashboard (publisher account owned by Mulham). The upload is `.artifacts/webtopdf-extension-vX.Y.Z.zip` from `npm run build`, with `manifest.json` at the archive root. There is no automated store publish. `.github/workflows/ci.yml` exists but GitHub Actions is blocked by billing, so run `npm ci && npm run verify` locally before merging.
-- **GitHub releases**: tags `v1.0.0`–`v1.1.0`, all marked pre-release, with the ZIP, the store kit and the PNGs attached.
+- **Extension**: uploaded by hand in the Chrome Web Store developer dashboard (publisher account owned by Mulham). The upload is `.artifacts/webtopdf-extension-vX.Y.Z.zip` from `npm run build`, with `manifest.json` at the archive root. There is no automated store publish. `.github/workflows/ci.yml` runs the checks on GitHub, but do not rely on it: run `npm ci && npm run verify` locally before merging.
+- **GitHub releases**: tags `v1.0.0`–`v1.1.0`, all marked pre-release, with the ZIP attached. 1.2.0 has no tag or release yet.
 
 ## 11. Rules — never do these without Mulham's explicit OK
 

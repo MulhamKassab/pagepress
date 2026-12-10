@@ -9,7 +9,7 @@ const root = resolve('.'), artifact = join(root, '.artifacts/qa');
 const executablePath = process.env.PAGEPRESS_CHROMIUM_PATH || undefined;
 await mkdir(artifact, { recursive: true });
 const server = await createSiteServer();
-await new Promise(r => server.listen(0, '127.0.0.1', r));
+await new Promise(r => server.listen(Number(process.env.PAGEPRESS_SMOKE_PORT || 0), '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 const storeUrl = 'https://chromewebstore.google.com/detail/webtopdf/mjaclamnjdmipobljileifmgkppiaeeb';
 const pages = ['', 'install', 'privacy', 'does-not-exist'];

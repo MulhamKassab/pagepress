@@ -1,6 +1,7 @@
 import { cp, readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { resolve, join, relative } from 'node:path';
 import { zipSync } from 'fflate';
+import { stampSite } from './stamp.mjs';
 
 const root = resolve('.');
 for (const target of ['extension/vendor']) {
@@ -17,7 +18,7 @@ await cp('LICENSE', 'extension/LICENSE');
 if (await stat('website/brand/logo.svg').catch(() => null)) await cp('website/brand/logo.svg', 'extension/icons/logo.svg');
 const entries = {};
 async function add(dir) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
+  for (const entry of (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) await add(path);
     else {
@@ -28,10 +29,13 @@ async function add(dir) {
   }
 }
 await add(join(root, 'extension'));
-const archive = zipSync(entries, { level: 6 });
+// One fixed file time (and files in name order), so the same extension files always give the same ZIP, byte for byte: a deploy that only
+// changes the website leaves the public developer ZIP exactly as it was.
+const archive = zipSync(entries, { level: 6, mtime: new Date(2026, 11, 10, 0, 46, 36) });
 await mkdir('website/downloads', { recursive: true });
 await mkdir('.artifacts', { recursive: true });
 await writeFile('website/downloads/webtopdf-extension.zip', archive);
 await writeFile(`.artifacts/webtopdf-extension-v${manifest.version}.zip`, archive);
 await writeFile('website/downloads/release.json', JSON.stringify({ version: manifest.version, minimumChromeVersion: manifest.minimum_chrome_version, archive: '/downloads/webtopdf-extension.zip', source: 'https://github.com/MulhamKassab/pagepress', bytes: archive.byteLength }, null, 2) + '\n');
+await stampSite();
 console.log(`webTopdf ${manifest.version}: packaged ${Object.keys(entries).length} extension files (${Math.round(archive.byteLength / 1024)} KB). Website ready in website/.`);

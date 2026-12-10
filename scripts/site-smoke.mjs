@@ -151,6 +151,81 @@ try {
   if (!(await noJsPage.getByTestId('download-extension').isVisible()) || !(await noJsPage.locator('body').textContent()).includes('chrome://extensions')) fail('Developer ZIP instructions must work without JavaScript.');
   report.tests.push({ test: 'Store link and developer ZIP available without JavaScript' });
 
+  // Long caching applies only to links that carry a content hash
+  for (const [path, long] of [['styles.css?v=1', true], ['app.js?v=1', true], ['brand/logo.svg?v=1', true], ['styles.css', false], ['', false]]) {
+    const cache = (await context.request.get(url + path)).headers()['cache-control'];
+    if (/immutable/.test(cache) !== long) fail(`Cache-Control is wrong on /${path}: ${cache}`);
+  }
+  report.tests.push({ test: 'Hashed files are cached for a year, everything else is not' });
+
+  // Google Analytics: off without an ID; with one, nothing before Accept or after Decline. Google itself is a stand-in.
+  const appSource = await readFile(join(root, 'website/app.js'), 'utf8');
+  const analyticsVisitor = async (id, viewport = { width: 1440, height: 1000 }) => {
+    const visitor = await browser.newContext({ viewport }), requests = [];
+    visitor.on('request', request => { if (/consent|google/.test(request.url()) && !request.isNavigationRequest()) requests.push(request.url()); });
+    await standInForVercel(visitor);
+    await visitor.route('**/app.js*', route => route.fulfill({ contentType: 'text/javascript', body: appSource.replace(/const GA_MEASUREMENT_ID = '.*';/, `const GA_MEASUREMENT_ID = '${id}';`) }));
+    await visitor.route(/google/, route => route.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: route.request().url().includes('/gtag/js') ? "document.cookie = '_ga=test; path=/'; fetch('https://region1.google-analytics.com/g/collect', { method: 'POST', mode: 'no-cors' });" : '' }));
+    const visitorPage = await visitor.newPage();
+    watch(visitorPage);
+    const toGoogle = () => requests.filter(address => address.includes('google'));
+    const open = async path => { await visitorPage.goto(url + path); await visitorPage.waitForLoadState('networkidle'); };
+    return { visitor, page: visitorPage, requests, toGoogle, open, banner: visitorPage.getByTestId('consent') };
+  };
+  const off = await analyticsVisitor('');
+  for (const path of pages) {
+    await off.open(path);
+    if (off.requests.length || await off.banner.count()) fail(`Analytics must stay off without an ID (/${path}).`);
+    if (path === 'privacy' && (await off.page.locator('main').innerText()).includes('Google Analytics')) fail('The privacy page must not mention Google Analytics while it is off.');
+  }
+  await off.visitor.close();
+  report.tests.push({ test: 'Google Analytics off without an ID: no request, banner or privacy text' });
+
+  const decliner = await analyticsVisitor('G-TEST123');
+  for (const path of pages.slice(0, 3)) {
+    await decliner.open(path);
+    await decliner.banner.waitFor();
+    if (decliner.toGoogle().length) fail(`Google was contacted before consent (/${path}).`);
+  }
+  await decliner.banner.getByRole('button', { name: 'Decline' }).click();
+  for (const path of pages.slice(0, 3)) {
+    await decliner.open(path);
+    if (await decliner.banner.count() || decliner.toGoogle().length) fail(`Decline was not respected on /${path}.`);
+  }
+  if (!(await decliner.page.locator('main').innerText()).includes('Google Analytics, only if you accept it')) fail('The privacy page must explain Google Analytics while it is on.');
+  await decliner.visitor.close();
+  report.tests.push({ test: 'Google Analytics with an ID: nothing before consent, nothing after Decline' });
+
+  const accepter = await analyticsVisitor('G-TEST123');
+  await accepter.open('');
+  await accepter.banner.getByRole('button', { name: 'Accept' }).click();
+  await accepter.page.waitForResponse(/google-analytics\.com\/g\/collect/).catch(() => fail('Google Analytics did not load after Accept.'));
+  const config = await accepter.page.evaluate(() => Array.from(window.dataLayer, entry => Array.from(entry)).find(entry => entry[0] === 'config'));
+  if (config?.[1] !== 'G-TEST123' || config[2].allow_google_signals !== false) fail('Google Analytics is not configured as expected.');
+  for (const path of ['install', 'privacy']) {
+    const before = accepter.toGoogle().length;
+    await accepter.open(path);
+    if (await accepter.banner.count() || accepter.toGoogle().length === before) fail(`Accept was not remembered on /${path}.`);
+  }
+  await accepter.page.locator('[data-ga-change]').click();
+  await accepter.banner.getByRole('button', { name: 'Decline' }).click();
+  if ((await accepter.page.evaluate(() => document.cookie)).includes('_ga')) fail('Declining must remove the Google Analytics cookies.');
+  const count = accepter.toGoogle().length;
+  await accepter.open('');
+  if (accepter.toGoogle().length !== count) fail('Changing the answer to Decline was not respected.');
+  await accepter.visitor.close();
+  report.tests.push({ test: 'Google Analytics loads after Accept, and the answer can be changed' });
+
+  for (const width of [320, 390]) {
+    const phone = await analyticsVisitor('G-TEST123', { width, height: 700 });
+    await phone.open('');
+    await phone.banner.waitFor();
+    if (await phone.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail(`The consent banner overflows at ${width}px.`);
+    await phone.page.screenshot({ path: join(artifact, `consent-${width}.png`) });
+    await phone.visitor.close();
+  }
+  report.tests.push({ test: 'Consent banner fits small screens' });
+
   if (report.browserErrors.length) fail('Browser page errors, CSP violations or HTTP failures.');
   report.passed = true;
 } catch (error) { report.error = error.stack; report.passed = false; }
